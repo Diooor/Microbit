@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Micro:bit 10關卡挑戰模擬器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            background-color: #1a202c;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* Micro:bit 外觀設計 */
+        .microbit-board {
+            background-color: #2b2b2b;
+            border-radius: 20px 20px 40px 40px;
+            width: 320px;
+            height: 280px;
+            position: relative;
+            box-shadow: inset -5px -5px 15px rgba(0,0,0,0.6), 5px 10px 25px rgba(0,0,0,0.8);
+            border: 2px solid #111;
+            margin: 0 auto;
+        }
+
+        /* 5x5 LED 矩陣 */
+        .led-matrix-container {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            width: 150px;
+            height: 150px;
+            position: absolute;
+            top: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .led {
+            background-color: #3a0000;
+            border-radius: 2px;
+            box-shadow: inset 1px 1px 2px rgba(0,0,0,0.5);
+            transition: background-color 0.05s;
+        }
+
+        .led.on {
+            background-color: #ff3333;
+            box-shadow: 0 0 10px #ff3333, inset 1px 1px 2px rgba(255,255,255,0.4);
+        }
+
+        /* 實體按鈕 A 和 B */
+        .btn-a, .btn-b {
+            position: absolute;
+            top: 105px;
+            width: 26px;
+            height: 26px;
+            background-color: #111;
+            border-radius: 50%;
+            border: 2px solid #555;
+            cursor: pointer;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .btn-a:active, .btn-b:active {
+            box-shadow: inset 2px 2px 5px rgba(0,0,0,0.8);
+            transform: translateY(2px) scale(0.95);
+        }
+
+        .btn-a { left: 20px; }
+        .btn-b { right: 20px; }
+
+        .btn-label {
+            position: absolute;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            top: 135px;
+            pointer-events: none;
+        }
+        .label-a { left: 28px; }
+        .label-b { right: 28px; }
+
+        /* 底部金色金手指 (Pins) */
+        .pins {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 35px;
+            display: flex;
+            justify-content: space-around;
+            padding: 0 15px;
+        }
+
+        .pin {
+            width: 15px;
+            height: 100%;
+            background: linear-gradient(to bottom, #d4af37, #aa8529);
+            border-radius: 5px 5px 0 0;
+        }
+
+        .pin-large {
+            width: 30px;
+            position: relative;
+        }
+
+        .pin-text {
+            position: absolute;
+            bottom: 5px;
+            width: 100%;
+            text-align: center;
+            color: #333;
+            font-size: 10px;
+            font-weight: bold;
+        }
+
+        /* 搖晃動畫特效 */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .shake-anim {
+            animation: shake 0.5s;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- 標題與提示板 -->
+    <div class="text-center mb-6 max-w-md w-full">
+        <h1 class="text-3xl font-bold mb-4 text-yellow-400 drop-shadow-md">Micro:bit 闖關模擬器</h1>
+        <div class="bg-gray-800 p-5 rounded-xl shadow-lg border-t-4 border-blue-500 min-h-[110px] flex flex-col justify-center">
+            <h2 id="level-title" class="text-xl font-bold text-blue-300 mb-2">載入中...</h2>
+            <p id="level-desc" class="text-gray-200 text-sm md:text-base leading-relaxed">請稍候...</p>
+        </div>
+    </div>
+
+    <!-- Micro:bit 本體 -->
+    <div class="relative">
+        <div class="microbit-board" id="board">
+            <div id="led-matrix" class="led-matrix-container">
+                <!-- LED 由 JS 動態生成 -->
+            </div>
+            
+            <div id="btn-a" class="btn-a"></div>
+            <div class="btn-label label-a">A</div>
+            
+            <div id="btn-b" class="btn-b"></div>
+            <div class="btn-label label-b">B</div>
+
+            <div class="pins">
+                <div class="pin pin-large"><div class="pin-text">0</div></div>
+                <div class="pin"></div>
+                <div class="pin pin-large"><div class="pin-text">1</div></div>
+                <div class="pin"></div>
+                <div class="pin pin-large"><div class="pin-text">2</div></div>
+                <div class="pin"></div>
+                <div class="pin pin-large"><div class="pin-text">3V</div></div>
+                <div class="pin pin-large"><div class="pin-text">GND</div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 輔助控制區 (模擬實體搖晃) -->
+    <div class="mt-8">
+        <button id="btn-shake" class="bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-3 px-8 rounded-full shadow-lg transition transform active:scale-95 text-lg flex items-center gap-2">
+            <span>📳</span> 模擬搖晃 (Shake)
+        </button>
+    </div>
+
+<script>
+    // --- 遊戲引擎核心變數 ---
+    let currentLevel = 1;
+    let gameState = 'init'; // init, intro, playing, pass, fail, complete
+    let intervals = [];
+    let timeouts = [];
+    let audioCtx = null;
+
+    // 關卡通用狀態物件
+    let gameData = {
+        playerX: 2,
+        objX: 2,
+        objY: 0,
+        seq: [],
+        userInput: [],
+        score: 0,
+        subState: '',
+        reactionTimer: null
+    };
+
+    // --- 圖標定義 ---
+    const icons = {
+        arrowLeft: [
+            [0,0,1,0,0], [0,1,0,0,0], [1,1,1,1,1], [0,1,0,0,0], [0,0,1,0,0]
+        ],
+        arrowRight: [
+            [0,0,1,0,0], [0,0,0,1,0], [1,1,1,1,1], [0,0,0,1,0], [0,0,1,0,0]
+        ],
+        square: [
+            [1,1,1,1,1], [1,0,0,0,1], [1,0,0,0,1], [1,0,0,0,1], [1,1,1,1,1]
+        ],
+        check: [
+            [0,0,0,0,0], [0,0,0,0,1], [0,0,0,1,0], [1,0,1,0,0], [0,1,0,0,0]
+        ],
+        cross: [
+            [1,0,0,0,1], [0,1,0,1,0], [0,0,1,0,0], [0,1,0,1,0], [1,0,0,0,1]
+        ],
+        smile: [
+            [0,0,0,0,0], [0,1,0,1,0], [0,0,0,0,0], [1,0,0,0,1], [0,1,1,1,0]
+        ],
+        sad: [
+            [0,0,0,0,0], [0,1,0,1,0], [0,0,0,0,0], [0,1,1,1,0], [1,0,0,0,1]
+        ],
+        question: [
+            [0,1,1,1,0], [1,0,0,0,1], [0,0,0,1,0], [0,0,0,0,0], [0,0,1,0,0]
+        ]
+    };
+
+    // --- 10 個關卡邏輯定義 ---
+    const levels = [
+        {
+            title: "第 1 關：初次見面 (左)",
+            desc: "請按下微型電腦左側的 A 按鈕。",
+            init: () => showIcon('arrowLeft'),
+            onInput: (btn) => { btn === 'A' ? passLevel() : failLevel(); }
+        },
+        {
+            title: "第 2 關：初次見面 (右)",
+            desc: "請按下微型電腦右側的 B 按鈕。",
+            init: () => showIcon('arrowRight'),
+            onInput: (btn) => { btn === 'B' ? passLevel() : failLevel(); }
+        },
+        {
+            title: "第 3 關：動態感測",
+            desc: "請點擊下方的「📳 模擬搖晃」按鈕來喚醒設備。",
+            init: () => showIcon('square'),
+            onShake: () => passLevel(),
+            onInput: () => failLevel()
+        },
+        {
+            title: "第 4 關：接住蘋果",
+            desc: "使用 A(左) B(右) 控制底部亮點，接住從上方掉落的蘋果！",
+            init: () => {
+                gameData.playerX = 2;
+                gameData.objX = Math.floor(Math.random() * 5);
+                gameData.objY = 0;
+                const updateCatch = () => {
+                    clearMatrix();
+                    setPixel(gameData.playerX, 4, 1);
+                    setPixel(gameData.objX, gameData.objY, 1);
+                };
+                updateCatch();
+                setGameInterval(() => {
+                    gameData.objY++;
+                    if(gameData.objY > 4) {
+                        if(gameData.playerX === gameData.objX) passLevel();
+                        else failLevel();
+                        return;
+                    }
+                    updateCatch();
+                    playTone(400, 'sine', 0.05);
+                }, 500);
+            },
+            onInput: (btn) => {
+                if(btn === 'A') gameData.playerX = Math.max(0, gameData.playerX - 1);
+                if(btn === 'B') gameData.playerX = Math.min(4, gameData.playerX + 1);
+                clearMatrix();
+                setPixel(gameData.playerX, 4, 1);
+                setPixel(gameData.objX, gameData.objY, 1);
+            }
+        },
+        {
+            title: "第 5 關：閃避隕石",
+            desc: "隕石掉下來了！使用 A(左) B(右) 移動以躲避它！",
+            init: () => {
+                gameData.playerX = 2;
+                gameData.objX = Math.floor(Math.random() * 5);
+                gameData.objY = 0;
+                const updateDodge = () => {
+                    clearMatrix();
+                    setPixel(gameData.playerX, 4, 1);
+                    setPixel(gameData.objX, gameData.objY, 1);
+                };
+                updateDodge();
+                setGameInterval(() => {
+                    gameData.objY++;
+                    if(gameData.objY > 4) {
+                        if(gameData.playerX !== gameData.objX) passLevel();
+                        else failLevel();
+                        return;
+                    }
+                    updateDodge();
+                    playTone(300, 'triangle', 0.05);
+                }, 400); // 速度加快
+            },
+            onInput: (btn) => {
+                if(btn === 'A') gameData.playerX = Math.max(0, gameData.playerX - 1);
+                if(btn === 'B') gameData.playerX = Math.min(4, gameData.playerX + 1);
+                clearMatrix();
+                setPixel(gameData.playerX, 4, 1);
+                setPixel(gameData.objX, gameData.objY, 1);
+            }
+        },
+        {
+            title: "第 6 關：密碼解鎖",
+            desc: "系統上鎖了，通關密碼是：A → B → A。請依序輸入！",
+            init: () => {
+                gameData.userInput = [];
+                showIcon('question');
+            },
+            onInput: (btn) => {
+                gameData.userInput.push(btn);
+                clearMatrix();
+                // 按鍵視覺回饋
+                if(btn==='A') setPixel(0,2,1); else setPixel(4,2,1);
+                setGameTimeout(() => {
+                    if(gameState === 'playing') showIcon('question');
+                }, 200);
+
+                if(gameData.userInput.length === 3) {
+                    if(gameData.userInput.join('') === 'ABA') passLevel();
+                    else failLevel();
+                }
+            }
+        },
+        {
+            title: "第 7 關：反射神經",
+            desc: "準備... 專注看著螢幕，當「中心點」亮起時立刻按下任意按鈕！(偷跑會失敗)",
+            init: () => {
+                clearMatrix();
+                gameData.subState = 'waiting';
+                setGameTimeout(() => {
+                    if(gameState !== 'playing') return;
+                    gameData.subState = 'ready';
+                    setPixel(2, 2, 1);
+                    playTone(1000, 'square', 0.1);
+                    // 只有 700 毫秒的反應時間
+                    gameData.reactionTimer = setGameTimeout(() => {
+                        if(gameState === 'playing') failLevel();
+                    }, 700); 
+                }, Math.random() * 2000 + 1000); // 隨機等待 1~3 秒
+            },
+            onInput: (btn) => {
+                if(gameData.subState === 'waiting') {
+                    updateInstructions("按太快了！冷靜點重來！");
+                    failLevel();
+                } else if(gameData.subState === 'ready') {
+                    clearTimeout(gameData.reactionTimer);
+                    passLevel();
+                }
+            }
+        },
+        {
+            title: "第 8 關：保持平衡",
+            desc: "亮點會隨機左右亂跑，請連續將它保持在「正中間」維持 3 秒！",
+            init: () => {
+                gameData.playerX = 2;
+                gameData.score = 0;
+                const updateBalance = () => {
+                    clearMatrix();
+                    setPixel(gameData.playerX, 2, 1);
+                };
+                updateBalance();
+                setGameInterval(() => {
+                    // 隨機偏移
+                    if(Math.random() > 0.5) gameData.playerX++;
+                    else gameData.playerX--;
+                    
+                    if(gameData.playerX < 0) gameData.playerX = 0;
+                    if(gameData.playerX > 4) gameData.playerX = 4;
+                    
+                    if(gameData.playerX === 2) {
+                        gameData.score++;
+                        playTone(500 + gameData.score*150, 'sine', 0.1);
+                        if(gameData.score >= 6) passLevel(); // 6次 * 500ms = 3秒
+                    } else {
+                        gameData.score = 0; // 斷掉就歸零
+                        playTone(200, 'sawtooth', 0.1);
+                    }
+                    updateBalance();
+                }, 500);
+            },
+            onInput: (btn) => {
+                if(btn === 'A') gameData.playerX = Math.max(0, gameData.playerX - 1);
+                if(btn === 'B') gameData.playerX = Math.min(4, gameData.playerX + 1);
+                clearMatrix();
+                setPixel(gameData.playerX, 2, 1);
+            }
+        },
+        {
+            title: "第 9 關：記憶考驗",
+            desc: "記住畫面閃爍的位置 (左邊=A, 右邊=B)，然後跟著按！",
+            init: () => {
+                gameData.seq = ['A', 'A', 'B', 'A']; 
+                gameData.userInput = [];
+                gameData.subState = 'animating';
+                clearMatrix();
+                let step = 0;
+                
+                const showNext = () => {
+                    if(gameState !== 'playing') return;
+                    if(step >= gameData.seq.length) {
+                        clearMatrix();
+                        gameData.subState = 'input';
+                        updateInstructions("換你輸入了！");
+                        return;
+                    }
+                    clearMatrix();
+                    if(gameData.seq[step] === 'A') {
+                        for(let i=0; i<5; i++) setPixel(0, i, 1); // 亮左邊
+                        playTone(600, 'sine', 0.2);
+                    } else {
+                        for(let i=0; i<5; i++) setPixel(4, i, 1); // 亮右邊
+                        playTone(800, 'sine', 0.2);
+                    }
+                    step++;
+                    setGameTimeout(() => {
+                        clearMatrix();
+                        setGameTimeout(showNext, 250);
+                    }, 400);
+                };
+                setGameTimeout(showNext, 1000);
+            },
+            onInput: (btn) => {
+                if(gameData.subState !== 'input') return;
+                gameData.userInput.push(btn);
+                
+                // 點擊回饋
+                clearMatrix();
+                if(btn==='A') setPixel(0,2,1); else setPixel(4,2,1);
+                setGameTimeout(() => clearMatrix(), 200);
+
+                // 檢查邏輯
+                let currentIndex = gameData.userInput.length - 1;
+                if(gameData.userInput[currentIndex] !== gameData.seq[currentIndex]) {
+                    failLevel();
+                } else if(gameData.userInput.length === gameData.seq.length) {
+                    passLevel();
+                }
+            }
+        },
+        {
+            title: "第 10 關：終極手速",
+            desc: "最後一關！在 5 秒內狂按 A 和 B，點亮所有 25 顆 LED！",
+            init: () => {
+                gameData.score = 0;
+                clearMatrix();
+                setGameTimeout(() => {
+                    if(gameState === 'playing') {
+                        updateInstructions("時間到！手速太慢囉！");
+                        failLevel();
+                    }
+                }, 5000);
+            },
+            onInput: (btn) => {
+                gameData.score++;
+                let leds = Math.min(25, gameData.score);
+                clearMatrix();
+                // 從下到上，從左到右點亮
+                for(let i=0; i<leds; i++) {
+                    let x = i % 5;
+                    let y = 4 - Math.floor(i / 5);
+                    setPixel(x, y, 1);
+                }
+                if(gameData.score >= 25) {
+                    passLevel();
+                }
+            }
+        }
+    ];
+
+    // --- 基礎系統函數 ---
+    function initMatrix() {
+        const matrix = document.getElementById('led-matrix');
+        matrix.innerHTML = '';
+        for(let i=0; i<25; i++) {
+            const led = document.createElement('div');
+            led.className = 'led off';
+            // 坐標系統：y為列(0-4)，x為行(0-4)
+            led.id = 'led-' + Math.floor(i/5) + '-' + (i%5);
+            matrix.appendChild(led);
+        }
+    }
+
+    function setPixel(x, y, state) {
+        if(x<0||x>4||y<0||y>4) return;
+        const led = document.getElementById(`led-${y}-${x}`);
+        if(led) {
+            if(state) led.classList.add('on');
+            else led.classList.remove('on');
+        }
+    }
+
+    function clearMatrix() {
+        for(let y=0; y<5; y++) {
+            for(let x=0; x<5; x++) setPixel(x, y, 0);
+        }
+    }
+
+    function showIcon(name) {
+        clearMatrix();
+        const icon = icons[name];
+        if(!icon) return;
+        for(let y=0; y<5; y++) {
+            for(let x=0; x<5; x++) {
+                if(icon[y][x]) setPixel(x, y, 1);
+            }
+        }
+    }
+
+    function updateInstructions(desc, title = null) {
+        document.getElementById('level-desc').innerText = desc;
+        if(title) {
+            document.getElementById('level-title').innerText = title;
+        }
+    }
+
+    // --- 音效系統 ---
+    function initAudio() {
+        if(!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if(audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    function playTone(freq, type, duration) {
+        if(!audioCtx) return;
+        try {
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            osc.start();
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+            osc.stop(audioCtx.currentTime + duration);
+        } catch(e) {}
+    }
+
+    // --- 遊戲流程控制 ---
+    function clearEngine() {
+        intervals.forEach(clearInterval);
+        timeouts.forEach(clearTimeout);
+        intervals = [];
+        timeouts = [];
+    }
+
+    function setGameInterval(fn, time) {
+        const id = setInterval(fn, time);
+        intervals.push(id);
+        return id;
+    }
+
+    function setGameTimeout(fn, time) {
+        const id = setTimeout(fn, time);
+        timeouts.push(id);
+        return id;
+    }
+
+    function startLevel(lvl) {
+        if(lvl > levels.length) return;
+        gameState = 'playing';
+        clearEngine();
+        clearMatrix();
+        const levelData = levels[lvl - 1];
+        updateInstructions(levelData.desc, levelData.title);
+        levelData.init();
+    }
+
+    function passLevel() {
+        gameState = 'pass';
+        clearEngine();
+        showIcon('check');
+        playTone(800, 'sine', 0.1);
+        setTimeout(() => playTone(1200, 'sine', 0.2), 150);
+        
+        setTimeout(() => {
+            showIcon('smile');
+            setTimeout(() => {
+                currentLevel++;
+                if(currentLevel > levels.length) {
+                    gameComplete();
+                } else {
+                    startLevel(currentLevel);
+                }
+            }, 1000);
+        }, 1000);
+    }
+
+    function failLevel() {
+        gameState = 'fail';
+        clearEngine();
+        showIcon('cross');
+        playTone(300, 'sawtooth', 0.3);
+        setTimeout(() => playTone(200, 'sawtooth', 0.4), 300);
+        
+        setTimeout(() => {
+            showIcon('sad');
+            setTimeout(() => {
+                startLevel(currentLevel); // 重啟當前關卡
+            }, 1000);
+        }, 1000);
+    }
+
+    function gameComplete() {
+        gameState = 'complete';
+        updateInstructions("🎉 恭喜你通過所有 10 個關卡！你是 Micro:bit 大師！ 🎉", "過關斬將！");
+        clearMatrix();
+        
+        // 放煙火動畫
+        setInterval(() => {
+            clearMatrix();
+            for(let i=0; i<8; i++) {
+                setPixel(Math.floor(Math.random()*5), Math.floor(Math.random()*5), 1);
+            }
+            playTone(Math.random()*800 + 400, 'sine', 0.05);
+        }, 300);
+    }
+
+    // --- 輸入處理 ---
+    function handleBtn(btn) {
+        if(gameState !== 'playing') return;
+        playTone(600, 'sine', 0.05);
+        const levelData = levels[currentLevel - 1];
+        if(levelData && levelData.onInput) {
+            levelData.onInput(btn);
+        }
+    }
+
+    function handleShake() {
+        if(gameState !== 'playing') return;
+        
+        // 觸發視覺搖晃效果
+        const board = document.getElementById('board');
+        board.classList.remove('shake-anim');
+        void board.offsetWidth; // trigger reflow
+        board.classList.add('shake-anim');
+        playTone(150, 'square', 0.1);
+
+        const levelData = levels[currentLevel - 1];
+        if(levelData && levelData.onShake) {
+            levelData.onShake();
+        }
+    }
+
+    function setupInteractions() {
+        const btnA = document.getElementById('btn-a');
+        const btnB = document.getElementById('btn-b');
+        const btnShake = document.getElementById('btn-shake');
+
+        const interactionWrapper = (action) => (e) => {
+            e.preventDefault();
+            initAudio();
+            if(gameState === 'intro') {
+                startLevel(1);
+            } else {
+                action();
+            }
+        };
+
+        const triggerA = interactionWrapper(() => handleBtn('A'));
+        const triggerB = interactionWrapper(() => handleBtn('B'));
+        const triggerShake = interactionWrapper(() => handleShake());
+
+        // 同時支援點擊與觸控
+        btnA.addEventListener('mousedown', triggerA);
+        btnA.addEventListener('touchstart', triggerA);
+        
+        btnB.addEventListener('mousedown', triggerB);
+        btnB.addEventListener('touchstart', triggerB);
+        
+        btnShake.addEventListener('mousedown', triggerShake);
+        btnShake.addEventListener('touchstart', triggerShake);
+    }
+
+    // --- 初始化啟動 ---
+    window.onload = () => {
+        initMatrix();
+        setupInteractions();
+        gameState = 'intro';
+        updateInstructions("點擊任意按鈕或搖晃來開始遊戲！", "準備好挑戰了嗎？");
+        showIcon('smile');
+    };
+
+</script>
+</body>
+</html>
